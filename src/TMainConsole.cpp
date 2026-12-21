@@ -7,7 +7,7 @@
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
  *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
+ *   (at your option) any later version.    imageViewports                               *
  *                                                                         *
  *   This program is distributed in the hope that it will be useful,       *
  *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
@@ -36,6 +36,7 @@
 #include "TEasyButtonBar.h"
 #include "TEvent.h"
 #include "TFlipButton.h"
+#include "TImageViewport.h"
 #include "TLabel.h"
 #include "TMap.h"
 #include "TMedia.h"
@@ -472,6 +473,18 @@ TMainConsole::~TMainConsole()
     }
     // They sit on the main window, so would otherwise outlive this console pointing at its Host's actions
     deleteActionToolBars();
+    // During console teardown, release any Lua registry callback references held by
+    // active viewports before the Lua state is closed, disconnect destroyed() handlers
+    // so they cannot mutate mImageViewportMap during teardown, and delete the widgets.
+    const auto imageViewports = std::exchange(mImageViewportMap, {});
+    for (auto it = imageViewports.cbegin(); it != imageViewports.cend(); ++it) {
+        mpHost->windowRegistry().deregisterImageViewport(it.key());
+        if (const auto& pViewport = it.value()) {
+            disconnect(pViewport, &QObject::destroyed, this, nullptr);
+            pViewport->clearClickCallback();
+            delete pViewport;
+        }
+    }
 }
 
 std::pair<bool, QString> TMainConsole::setLabelStyleSheet(const QString& name, const QString& stylesheet)
@@ -922,6 +935,35 @@ void TMainConsole::deregisterTextBox(TTextBox* pTextBox)
     reportWindowState(released);
 }
 
+void TMainConsole::registerImageViewport(const QString& name, TImageViewport* pViewport)
+{
+    mImageViewportMap.insert(name, pViewport);
+    mpHost->windowRegistry().registerImageViewport(name);
+    watchWindowState(name, pViewport);
+
+    connect(pViewport, &QObject::destroyed, this, [this, name]() {
+        if (auto it = mImageViewportMap.find(name); it != mImageViewportMap.end() && it.value().isNull()) {
+            mImageViewportMap.erase(it);
+            mpHost->windowRegistry().deregisterImageViewport(name);
+        }
+    });
+}
+
+void TMainConsole::deregisterImageViewport(TImageViewport* pViewport)
+{
+    if (!pViewport) {
+        return;
+    }
+    disconnect(pViewport, &QObject::destroyed, this, nullptr);
+    mImageViewportMap.removeIf([this, pViewport](const auto& it) {
+        if (it.value() != pViewport) {
+            return false;
+        }
+        mpHost->windowRegistry().deregisterImageViewport(it.key());
+        return true;
+    });
+}
+
 void TMainConsole::resetMainConsole()
 {
     // Before the windows it may have been placed in go
@@ -973,6 +1015,18 @@ void TMainConsole::resetMainConsole()
     for (auto textBox : textBoxes) {
         deregisterTextBox(textBox);
         textBox->deleteLater();
+    }
+
+    const QStringList imageViewportNames = mImageViewportMap.keys();
+    for (const auto& viewportName : imageViewportNames) {
+        if (auto pViewport = mImageViewportMap.value(viewportName)) {
+            deregisterImageViewport(pViewport);
+            pViewport->clearClickCallback();
+            pViewport->deleteLater();
+        } else {
+            mImageViewportMap.remove(viewportName);
+            mpHost->windowRegistry().deregisterImageViewport(viewportName);
+        }
     }
 }
 
@@ -1606,6 +1660,116 @@ void TMainConsole::deleteLabel(const QString& name)
         // suchlike:
         pL->deleteLater();
     }
+}
+
+std::pair<bool, QString> TMainConsole::createImageViewport(const QString& windowname, const QString& name, int x, int y, int width, int height)
+{
+    if (name.isEmpty()) {
+        return {false, qsl("name cannot be empty")};
+    }
+    if (mpHost->parentWindowMissing(windowname)) {
+        return {false, qsl("parent window '%1' does not exist").arg(windowname)};
+    }
+    if (plainWindowWidget(name) || mpHost->windowRegistry().hasLabel(name)) {
+        return {false, qsl("a window or widget named '%1' already exists").arg(name)};
+    }
+
+    // Parent ownership ensures Qt destroys pViewport if its parent UserWindow or ScrollBox closes;
+    // registerImageViewport() hooks destroyed() and tracks it in TWindowRegistry for window APIs.
+    auto pViewport = new TImageViewport(mpHost, name, parentWidgetFor(windowname));
+    pViewport->setObjectName(name);
+    registerImageViewport(name, pViewport);
+    pViewport->move(x, y);
+    pViewport->resize(width, height);
+    pViewport->show();
+    // Publish initial geometry so getWindowGeometry() works before the first resize/move event.
+    reportGeometry(name);
+
+    return {true, QString()};
+}
+
+std::pair<bool, QString> TMainConsole::setImageViewportSource(const QString& name, const QString& imagePath, int fallbackWidth, int fallbackHeight)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return {false, qsl("image viewport '%1' does not exist").arg(name)};
+    }
+    return pViewport->setSource(imagePath, fallbackWidth, fallbackHeight);
+}
+
+std::pair<bool, QString> TMainConsole::paintImageViewportTile(const QString& name, int destX, int destY, const QString& tilesetPath, int srcX, int srcY, int width, int height)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return {false, qsl("image viewport '%1' does not exist").arg(name)};
+    }
+    return pViewport->paintTile(destX, destY, tilesetPath, srcX, srcY, width, height);
+}
+
+std::pair<bool, QString> TMainConsole::addImageViewportMarker(const QString& name, const QString& markerId, int x, int y, const QString& iconOrText, bool ignoreZoom)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return {false, qsl("image viewport '%1' does not exist").arg(name)};
+    }
+    return pViewport->addMarker(markerId, x, y, iconOrText, ignoreZoom);
+}
+
+std::pair<bool, bool> TMainConsole::removeImageViewportMarker(const QString& name, const QString& markerId)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return {false, false};
+    }
+    return {true, pViewport->removeMarker(markerId)};
+}
+
+bool TMainConsole::setImageViewportClickCallback(const QString& name, int ref)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return false;
+    }
+    pViewport->setClickCallback(ref);
+    return true;
+}
+
+std::pair<bool, QString> TMainConsole::saveImageViewport(const QString& name, const QString& filePath)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return {false, qsl("image viewport '%1' does not exist").arg(name)};
+    }
+    return pViewport->saveImage(filePath);
+}
+
+TImageViewport* TMainConsole::imageViewportWidget(const QString& name) const
+{
+    return mImageViewportMap.value(name);
+}
+
+bool TMainConsole::centerImageViewport(const QString& name, int x, int y, double zoom)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return false;
+    }
+    pViewport->centerOnMap(x, y, zoom);
+    return true;
+}
+
+bool TMainConsole::deleteImageViewport(const QString& name)
+{
+    TImageViewport* pViewport = imageViewportWidget(name);
+    if (!pViewport) {
+        return false;
+    }
+
+    // Deregister and release the Lua registry callback immediately, before deferred widget deletion.
+    deregisterImageViewport(pViewport);
+    pViewport->clearClickCallback();
+    pViewport->deleteLater();
+    return true;
 }
 
 void TMainConsole::deleteMiniConsole(const QString& name)
@@ -3753,6 +3917,7 @@ bool TMainConsole::setSubConsoleCommandForegroundColor(const QString& name, cons
 }
 
 // A name can be several of these; this is the order the core has always resolved it in.
+// A name can be several of these; this is the order the core has always resolved it in.
 QWidget* TMainConsole::plainWindowWidget(const QString& name) const
 {
     if (auto pS = mScrollBoxMap.value(name)) {
@@ -3761,7 +3926,10 @@ QWidget* TMainConsole::plainWindowWidget(const QString& name) const
     if (auto pN = mSubCommandLineMap.value(name)) {
         return pN;
     }
-    return mTextBoxMap.value(name);
+    if (auto pT = mTextBoxMap.value(name)) {
+        return pT;
+    }
+    return mImageViewportMap.value(name);
 }
 
 bool TMainConsole::showPlainWindow(const QString& name)

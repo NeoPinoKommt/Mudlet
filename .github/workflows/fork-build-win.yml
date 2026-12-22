@@ -3,7 +3,7 @@
 # ccache handling: only builds of development write this
 # shared cache, so there are no save steps here at all - a pull request
 # never owns an entry of its own.
-name: Fork Release (Windows)
+name: 🔨 Fork Release (Windows)
 on:
   push:
     tags:

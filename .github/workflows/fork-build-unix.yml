@@ -4,7 +4,7 @@
 # write these shared caches, so there are no save steps here at all - a pull
 # request never owns an entry of its own. The macOS C++ tests also run later
 # here, alongside the Lua tests - see "(macOS) Run C++ and Lua tests".
-name: Fork Release (Linux & macOS)
+name: 🔨 Fork Release (Linux & macOS)
 on:
   push:
     tags:

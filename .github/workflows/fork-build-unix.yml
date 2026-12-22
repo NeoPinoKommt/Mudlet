@@ -35,6 +35,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04-arm
+            buildname: 'ubuntu (arm64 / Raspberry Pi 500+)'
+            compiler: gcc_64
+            gcc_compiler_version: 12
+            qt: '6.11.3'
+            ccache_id: ubuntu-arm64-gcc
+            deploy: 'deploy'
+            run_tests: 'false'
+            compile_only: 'true'
           # Note: using / in the "buildname" has significance - replacing the
           # ',' in some of the following with a '/' seemed to cause extra
           # spurious steps in the build and broke things! - SlySven
@@ -92,6 +101,7 @@ jobs:
       uses: jurplel/install-qt-action@v4
       with:
         version: ${{matrix.qt}}
+        arch: ${{ runner.os == 'Linux' && runner.arch == 'ARM64' && 'linux_arm64' || '' }}
         dir: ${{env.WORK_ROOT}}
         # Deliberately uncached: the Qt tree is 335MB on Linux and 389MB on macOS,
         # and a copy per runner image, module set and ref took over 40% of the
@@ -285,7 +295,7 @@ jobs:
 
     - name: (Linux) Build xcb-util-cursor 0.1.6
       timeout-minutes: 5
-      if: runner.os == 'Linux' && steps.cache-xcb-cursor.outputs.cache-hit != 'true'
+      if: runner.os == 'Linux' && runner.arch != 'ARM64' && steps.cache-xcb-cursor.outputs.cache-hit != 'true'
       run: |
         # This version fixes the off-by-one heap buffer overflow in _XcursorThemeInherits
         # that causes PTB builds to crash with AddressSanitizer
@@ -319,7 +329,7 @@ jobs:
         make DESTDIR="${WORK_ROOT}/xcb-util-cursor-stage" install
 
     - name: (Linux) Install xcb-util-cursor 0.1.6
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && runner.arch != 'ARM64'
       run: |
         # Install system-wide (replaces Ubuntu 22.04's buggy 0.1.1)
         sudo cp -a "${WORK_ROOT}/xcb-util-cursor-stage/." /
@@ -329,7 +339,7 @@ jobs:
 
     - name: (Linux) Install mold linker
       timeout-minutes: 5
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && runner.arch != 'ARM64'
       env:
         MOLD_VERSION: '3.0.0'
         # mold publishes no checksum manifest, so this is the hash of the
@@ -481,8 +491,25 @@ jobs:
       with:
         ssh-private-key: ${{secrets.UPLOAD_PRIVATEKEY}}
 
+    - name: (Linux ARM64) Package portable Raspberry Pi 500+ bundle
+      if: runner.os == 'Linux' && runner.arch == 'ARM64' && matrix.deploy == 'deploy'
+      run: |
+        STAGE="${WORK_ROOT}/arm64-stage/Mudlet-5.1.0-linux-arm64"
+        OUT="${WORK_ROOT}/arm64-upload"
+        mkdir -p "${STAGE}/bin" "${STAGE}/qt" "${OUT}"
+        cp -v "${WORK_ROOT}/b/ninja/src/mudlet" "${STAGE}/bin/"
+        cp -a "${GITHUB_WORKSPACE}/src/mudlet-lua" "${STAGE}/"
+        cp -a "${WORK_ROOT}/b/ninja/src/translations" "${STAGE}/" 2>/dev/null || true
+        cp -a "${QT_ROOT_DIR}/lib" "${STAGE}/qt/"
+        cp -a "${QT_ROOT_DIR}/plugins" "${STAGE}/qt/"
+        printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport LD_LIBRARY_PATH="$DIR/qt/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="$DIR/qt/plugins"\ncd "$DIR/bin" && exec ./mudlet "$@"\n' > "${STAGE}/run-mudlet.sh"
+        chmod +x "${STAGE}/run-mudlet.sh" "${STAGE}/bin/mudlet"
+        tar -czf "${OUT}/Mudlet-5.1.0-linux-arm64.tar.gz" -C "${WORK_ROOT}/arm64-stage" "Mudlet-5.1.0-linux-arm64"
+        echo "UPLOAD_FILENAME=Mudlet-5.1.0-linux-arm64.tar.gz" >> "$GITHUB_ENV"
+        echo "FOLDER_TO_UPLOAD=${OUT}" >> "$GITHUB_ENV"
+
     - name: package Mudlet
-      if: (runner.os == 'Linux' || runner.os == 'macOS') && matrix.deploy == 'deploy'
+      if: ((runner.os == 'Linux' && runner.arch != 'ARM64') || runner.os == 'macOS') && matrix.deploy == 'deploy'
       run: |
         export ARCH=$(uname -m)
         echo "ARCH=$ARCH" >> $GITHUB_ENV

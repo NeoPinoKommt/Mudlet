@@ -25,6 +25,9 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
       BUILD_TASK: 'PR'
+      GITHUB_REF: 'refs/heads/fork-release'
+      GITHUB_REF_NAME: 'fork-release'
+      GITHUB_REF_TYPE: 'branch'
       LUA_VERSION: '5.1.5'
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPRESSLEVEL: 1

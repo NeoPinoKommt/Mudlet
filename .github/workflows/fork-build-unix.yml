@@ -369,13 +369,13 @@ jobs:
     - name: (Linux) Set build info
       if: runner.os == 'Linux'
       run: |
-        ${{github.workspace}}/CI/validate_deployment.sh
+        GITHUB_REF=refs/heads/fork-release GITHUB_REF_NAME=fork-release GITHUB_REF_TYPE=branch ${{github.workspace}}/CI/validate_deployment.sh
         ${{github.workspace}}/CI/set-build-info.sh
 
     - name: (macOS) Set build info
       if: runner.os == 'macOS'
       run: |
-        ${{github.workspace}}/CI/validate_deployment.sh
+        GITHUB_REF=refs/heads/fork-release GITHUB_REF_NAME=fork-release GITHUB_REF_TYPE=branch ${{github.workspace}}/CI/validate_deployment.sh
         ${{github.workspace}}/CI/set-build-info.sh
         # ccache can't reliably detect that the compiler is clang on macOS, so just say so explicitly.
         echo "CXX=clang++" >> $GITHUB_ENV

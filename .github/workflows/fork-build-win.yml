@@ -390,9 +390,17 @@ jobs:
         path: ${{env.ARTIFACT_WINPATHORFILE}}
         compression-level: ${{env.ARTIFACT_COMPRESSION}}
 
+    - name: (Windows) Archive portable release into single ZIP
+      if: env.ARTIFACT_NAME && startsWith(github.ref, 'refs/tags/')
+      shell: msys2 {0}
+      run: |
+        SRC_DIR=$(cygpath -au "${ARTIFACT_WINPATHORFILE}")
+        rm -f "${GITHUB_WORKSPACE}/Mudlet-5.1.0-windows-64.zip"
+        (cd "${SRC_DIR}" && zip -r "${GITHUB_WORKSPACE}/Mudlet-5.1.0-windows-64.zip" .)
+
     - name: Attach Windows Mudlet to GitHub Release
       if: env.ARTIFACT_NAME && startsWith(github.ref, 'refs/tags/')
       uses: softprops/action-gh-release@v2
       with:
-        files: ${{ env.ARTIFACT_WINPATHORFILE }}/**
+        files: ${{ github.workspace }}/Mudlet-5.1.0-windows-64.zip
 

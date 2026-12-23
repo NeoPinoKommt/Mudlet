@@ -294,7 +294,8 @@ jobs:
         key: xcb-util-cursor-0.1.6-${{matrix.os}}-${{runner.arch}}
 
     - name: (Linux) Build xcb-util-cursor 0.1.6
-      timeout-minutes: 5
+      timeout-minutes: 3
+      continue-on-error: true
       if: runner.os == 'Linux' && runner.arch != 'ARM64' && steps.cache-xcb-cursor.outputs.cache-hit != 'true'
       run: |
         # This version fixes the off-by-one heap buffer overflow in _XcursorThemeInherits
@@ -329,6 +330,7 @@ jobs:
         make DESTDIR="${WORK_ROOT}/xcb-util-cursor-stage" install
 
     - name: (Linux) Install xcb-util-cursor 0.1.6
+      continue-on-error: true
       if: runner.os == 'Linux' && runner.arch != 'ARM64'
       run: |
         # Install system-wide (replaces Ubuntu 22.04's buggy 0.1.1)

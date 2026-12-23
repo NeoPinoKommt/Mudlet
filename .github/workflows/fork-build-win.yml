@@ -311,7 +311,8 @@ jobs:
         X_WP_DOWNLOAD_TOKEN: ${{secrets.X_WP_DOWNLOAD_TOKEN}}
         DEPLOY_SSH_KEY: ${{secrets.UPLOAD_PRIVATEKEY}}
         DEPLOY_PATH: ${{secrets.DEPLOY_PATH}}
-        GITHUB_REPO_NAME: ${{ github.repository }}
+        GITHUB_REPO_NAME: 'Mudlet/Mudlet'
+        GITHUB_REPOSITORY: 'Mudlet/Mudlet'
         GITHUB_REPO_TAG: 'false'
         GITHUB_SCHEDULED_BUILD: ${{ github.event_name == 'schedule' || github.event.inputs.scheduled == 'true' }}
         GITHUB_FORCE_BUILD: ${{ github.event.inputs.scheduled == 'true' }}

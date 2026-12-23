@@ -101,7 +101,7 @@ jobs:
       uses: jurplel/install-qt-action@v4
       with:
         version: ${{matrix.qt}}
-        arch: ${{ runner.os == 'Linux' && runner.arch == 'ARM64' && 'linux_arm64' || '' }}
+        arch: ${{ runner.os == 'Linux' && runner.arch == 'ARM64' && 'linux_gcc_arm64' || '' }}
         dir: ${{env.WORK_ROOT}}
         # Deliberately uncached: the Qt tree is 335MB on Linux and 389MB on macOS,
         # and a copy per runner image, module set and ref took over 40% of the

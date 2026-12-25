@@ -637,11 +637,13 @@ void TLabel::paintEvent(QPaintEvent* event)
                             Qt::IgnoreAspectRatio,
                             Qt::FastTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
                     }
+                    const qreal scaleX = static_cast<qreal>(mCanvasOverview.width()) / mCanvasImage.width();
+                    const qreal scaleY = static_cast<qreal>(mCanvasOverview.height()) / mCanvasImage.height();
                     const QRectF overviewSrc(
-                        srcRect.x() * 0.25,
-                        srcRect.y() * 0.25,
-                        srcRect.width() * 0.25,
-                        srcRect.height() * 0.25);
+                        srcRect.x() * scaleX,
+                        srcRect.y() * scaleY,
+                        srcRect.width() * scaleX,
+                        srcRect.height() * scaleY);
                     painter.drawImage(QRectF(area), mCanvasOverview, overviewSrc);
                 } else {
                     painter.drawImage(QRectF(area), mCanvasImage, srcRect);

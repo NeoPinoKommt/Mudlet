@@ -629,7 +629,8 @@ void TLabel::paintEvent(QPaintEvent* event)
                 const double srcW = area.width() / mCanvasZoom;
                 const double srcH = area.height() / mCanvasZoom;
                 const QRectF srcRect(mCanvasCenterX - (srcW / 2.0), mCanvasCenterY - (srcH / 2.0), srcW, srcH);
-                if (mCanvasZoom < 0.5 && mCanvasImage.width() >= 512 && mCanvasImage.height() >= 512) {
+                const qreal effectiveZoom = mCanvasZoom * devicePixelRatioF();
+                if (effectiveZoom <= 0.25 && mCanvasImage.width() >= 512 && mCanvasImage.height() >= 512) {
                     if (mCanvasOverview.isNull()) {
                         mCanvasOverview = mCanvasImage.scaled(
                             mCanvasImage.width() / 4,

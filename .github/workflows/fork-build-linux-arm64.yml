@@ -4,7 +4,7 @@
 # write these shared caches, so there are no save steps here at all - a pull
 # request never owns an entry of its own. The macOS C++ tests also run later
 # here, alongside the Lua tests - see "(macOS) Run C++ and Lua tests".
-name: 🔨 Fork Release (Linux & macOS)
+name: 🔨 Fork Release (Linux ARM64 / Raspberry Pi 500+)
 on:
   push:
     tags:
@@ -44,45 +44,9 @@ jobs:
             deploy: 'deploy'
             run_tests: 'false'
             compile_only: 'true'
-          # Note: using / in the "buildname" has significance - replacing the
-          # ',' in some of the following with a '/' seemed to cause extra
-          # spurious steps in the build and broke things! - SlySven
-          # Smaller than build-mudlet.yml's on purpose - only builds that produce
-          # an artifact, plus a compile-only 'ubuntu / clang'. 'ubuntu (x86_64)'
-          # and 'macos (x86_64)' run there on everything but pushes to development:
-          # GitHub runs only a few macOS jobs at once for the whole repository, and
-          # the Intel job runs no tests to begin with.
-          # oldest OS supported for maximum compatibility of built AppImage
-          - os: ubuntu-22.04
-            buildname: 'ubuntu / gcc / lua tests + leak detection'
-            compiler: gcc_64
-            gcc_compiler_version: 12
-            qt: '6.11.3'
-            ccache_id: ubuntu-gcc-asan
-            deploy: 'deploy'
-            run_tests: 'true'
             # Enable AddressSanitizer for PTB and testing builds, but not release
-            # builds (tagged Mudlet-*) - ASAN adds significant runtime overhead
-            enable_asan: 'true'
-          # macOS 15, not 26: bundled Homebrew libraries carry the minos of the macOS they were bottled for
-          # (15.0 here, 26.0 on macos-26), whatever CMAKE_OSX_DEPLOYMENT_TARGET says.
-          - os: macos-15
-            buildname: 'macos (arm64) / c++, lua tests'
-            compiler: clang_64
-            qt: '6.11.3'
-            ccache_id: macos-arm64
-            deploy: 'deploy'
-            run_tests: 'true'
-          # The one PR job without precompiled headers, so a missing #include fails
-          # here and not after merge. It restores the push job's warm cache and
-          # leaves running the tests to the gcc job, which keeps it well inside that.
-          - os: ubuntu-26.04
-            buildname: 'ubuntu / clang'
-            compiler: clang_64
-            gcc_compiler_version: 14
-            qt: '6.11.3'
-            ccache_id: ubuntu-clang
-            compile_only: 'true'
+            # builds - ASAN adds significant runtime overhead
+            enable_asan: 'false'
 
     steps:
     # upload-artifact and cache refuse a path with '..' in it, so the folder above the checkout gets a name

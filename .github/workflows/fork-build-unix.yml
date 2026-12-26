@@ -408,7 +408,7 @@ jobs:
         NINJA_STATUS: '[%f/%t %o/sec] '
         # The run-varying half of the ci-linux/ci-macos presets - everything else
         # about the configuration lives in CMakePresets.json
-        CMAKE_BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/Mudlet-') && 'Release' || '' }}
+        CMAKE_BUILD_TYPE: ${{ (startsWith(github.ref, 'refs/tags/') || matrix.os == 'ubuntu-24.04-arm') && 'Release' || '' }}
         USE_SANITIZER: ${{ matrix.enable_asan == 'true' && !startsWith(github.ref, 'refs/tags/Mudlet-') && 'Address' || '' }}
         WITH_SENTRY: 'ON'
         SENTRY_SEND_DEBUG: '0'
@@ -498,13 +498,20 @@ jobs:
       run: |
         STAGE="${WORK_ROOT}/arm64-stage/Mudlet-5.1.0-linux-arm64"
         OUT="${WORK_ROOT}/arm64-upload"
-        mkdir -p "${STAGE}/bin" "${STAGE}/qt" "${OUT}"
+        mkdir -p "${STAGE}/bin" "${STAGE}/lib" "${STAGE}/qt" "${OUT}"
         cp -v "${WORK_ROOT}/b/ninja/src/mudlet" "${STAGE}/bin/"
+        strip --strip-unneeded "${STAGE}/bin/mudlet"
         cp -a "${GITHUB_WORKSPACE}/src/mudlet-lua" "${STAGE}/"
         cp -a "${WORK_ROOT}/b/ninja/src/translations" "${STAGE}/" 2>/dev/null || true
         cp -a "${QT_ROOT_DIR}/lib" "${STAGE}/qt/"
         cp -a "${QT_ROOT_DIR}/plugins" "${STAGE}/qt/"
-        printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport LD_LIBRARY_PATH="$DIR/qt/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="$DIR/qt/plugins"\ncd "$DIR/bin" && exec ./mudlet "$@"\n' > "${STAGE}/run-mudlet.sh"
+        LD_LIBRARY_PATH="${QT_ROOT_DIR}/lib:${LD_LIBRARY_PATH}" ldd "${STAGE}/bin/mudlet" \
+          | awk '/=> \// {print $3}' \
+          | grep -vE '/(libc|libm|libpthread|libdl|librt|ld-linux|libstdc\+\+|libgcc_s|libGL|libEGL|libGLES|libdrm|libgbm|libX11|libxcb|libxkb|libwayland|libasound|libpulse|libdbus|libsystemd|libresolv|libz)\.so' \
+          | sort -u \
+          | xargs -r -I{} cp -L "{}" "${STAGE}/lib/"
+        strip --strip-unneeded "${STAGE}/lib/"*.so* 2>/dev/null || true
+        printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport LD_LIBRARY_PATH="$DIR/lib:$DIR/qt/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="$DIR/qt/plugins"\ncd "$DIR/bin" && exec ./mudlet "$@"\n' > "${STAGE}/run-mudlet.sh"
         chmod +x "${STAGE}/run-mudlet.sh" "${STAGE}/bin/mudlet"
         tar -czf "${OUT}/Mudlet-5.1.0-linux-arm64.tar.gz" -C "${WORK_ROOT}/arm64-stage" "Mudlet-5.1.0-linux-arm64"
         echo "UPLOAD_FILENAME=Mudlet-5.1.0-linux-arm64.tar.gz" >> "$GITHUB_ENV"

@@ -462,20 +462,26 @@ jobs:
       run: |
         STAGE="${WORK_ROOT}/arm64-stage/Mudlet-5.1.0-linux-arm64"
         OUT="${WORK_ROOT}/arm64-upload"
-        mkdir -p "${STAGE}/bin" "${STAGE}/lib" "${STAGE}/qt" "${OUT}"
+        mkdir -p "${STAGE}/bin" "${STAGE}/lib" "${STAGE}/qt" "${STAGE}/src" "${STAGE}/luarocks/share" "${STAGE}/luarocks/lib" "${OUT}"
         cp -v "${WORK_ROOT}/b/ninja/src/mudlet" "${STAGE}/bin/"
         strip --strip-unneeded "${STAGE}/bin/mudlet"
-        cp -a "${GITHUB_WORKSPACE}/src/mudlet-lua" "${STAGE}/"
+        cp -a "${GITHUB_WORKSPACE}/src/mudlet-lua" "${STAGE}/src/"
         cp -a "${WORK_ROOT}/b/ninja/src/translations" "${STAGE}/" 2>/dev/null || true
         cp -a "${QT_ROOT_DIR}/lib" "${STAGE}/qt/"
         cp -a "${QT_ROOT_DIR}/plugins" "${STAGE}/qt/"
+        if [ -d "${HOME}/.luarocks/share/lua" ]; then
+          cp -a "${HOME}/.luarocks/share/lua" "${STAGE}/luarocks/share/"
+        fi
+        if [ -d "${HOME}/.luarocks/lib/lua" ]; then
+          cp -a "${HOME}/.luarocks/lib/lua" "${STAGE}/luarocks/lib/"
+        fi
         LD_LIBRARY_PATH="${QT_ROOT_DIR}/lib:${LD_LIBRARY_PATH}" ldd "${STAGE}/bin/mudlet" \
           | awk '/=> \// {print $3}' \
-          | grep -vE '/(libc|libm|libpthread|libdl|librt|ld-linux|libstdc\+\+|libgcc_s|libGL|libEGL|libGLES|libdrm|libgbm|libX11|libxcb|libxkb|libwayland|libasound|libpulse|libdbus|libsystemd|libresolv|libz)\.so' \
+          | grep -vE '/(libc|libm|libpthread|libdl|librt|ld-linux|libstdc\+\+|libgcc_s|libssl|libcrypto|libGL|libEGL|libGLES|libdrm|libgbm|libX11|libxcb|libxkb|libwayland|libasound|libpulse|libpulsecommon|libdbus|libsystemd|libresolv|libz)\.so' \
           | sort -u \
           | xargs -r -I{} cp -L "{}" "${STAGE}/lib/"
         strip --strip-unneeded "${STAGE}/lib/"*.so* 2>/dev/null || true
-        printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport LD_LIBRARY_PATH="$DIR/lib:$DIR/qt/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="$DIR/qt/plugins"\ncd "$DIR/bin" && exec ./mudlet "$@"\n' > "${STAGE}/run-mudlet.sh"
+        printf '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport LD_LIBRARY_PATH="$DIR/lib:$DIR/qt/lib:${LD_LIBRARY_PATH}"\nexport QT_PLUGIN_PATH="$DIR/qt/plugins"\nexport LUA_PATH="$DIR/luarocks/share/lua/5.1/?.lua;$DIR/luarocks/share/lua/5.1/?/init.lua;;"\nexport LUA_CPATH="$DIR/luarocks/lib/lua/5.1/?.so;;"\ncd "$DIR/bin" && exec ./mudlet "$@"\n' > "${STAGE}/run-mudlet.sh"
         chmod +x "${STAGE}/run-mudlet.sh" "${STAGE}/bin/mudlet"
         tar -czf "${OUT}/Mudlet-5.1.0-linux-arm64.tar.gz" -C "${WORK_ROOT}/arm64-stage" "Mudlet-5.1.0-linux-arm64"
         echo "UPLOAD_FILENAME=Mudlet-5.1.0-linux-arm64.tar.gz" >> "$GITHUB_ENV"
